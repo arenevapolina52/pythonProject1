@@ -7,3 +7,9 @@ class User(BaseModel):
 class Feedback(BaseModel):
     name: str
     message: str
+
+class Movietop(BaseModel):
+    name: str
+    id: int
+    cost: int
+    director: str
