@@ -1,19 +1,26 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response, Request
 from pydantic import BaseModel
-from typing import Optional
-import uvicorn
+import uuid
 
 app = FastAPI()
 
-class UserCreate(BaseModel):
-    name: str
-    email: str
-    age: Optional[int] = None
-    is_subscribed: Optional[bool] = False
+class LoginData(BaseModel):
+    username: str
+    password: str
 
-@app.post("/create_user")
-async def create_user(user_data: UserCreate):
-    return user_data
+@app.post("/login")
+async def login(data: LoginData, response: Response):
+    if data.username == "user123" and data.password == "password123":
+        token = str(uuid.uuid4())
+        response.set_cookie(key="session_token", value=token, secure=True, httponly=True)
+        return {"message": "Login successful"}
+    else:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
 
-if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+@app.get("/user")
+async def get_user(request: Request):
+    token = request.cookies.get("session_token")
+    if token:
+        return {"username": "user123", "email": "user@example.com"}
+    else:
+        raise HTTPException(status_code=401, detail="Unauthorized")
