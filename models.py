@@ -1,7 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
-from datetime import datetime
-
+from typing import Optional 
 class Movietop(BaseModel):
     name: str
     id: int
@@ -15,21 +13,14 @@ class MovieCreate(BaseModel):
     genre: str
 
 class User(BaseModel):
-    name: str
+    username: str
     id: int
+    role: str
 
-class LoginRequest(BaseModel):
+class UserLogin(BaseModel):
     username: str
     password: str
 
-class SessionData(BaseModel):
-    user_data: dict
-    created_at: datetime
-    expires_at: datetime
-    last_accessed: datetime
-
-class UserProfileResponse(BaseModel):
-    user_profile: dict
-    session_info: dict
-    movies: list
-    movies_count: int
+class Token(BaseModel):
+    access_token: str
+    token_type: str
