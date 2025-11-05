@@ -99,6 +99,75 @@ def get_current_user_cookie(request: Request):
     return users_db[session["username"]]["user"]
 
 
+@app.post("/login")
+async def login_json(login_data: LoginRequest, response: Response = None):
+    if login_data.username in users_db and users_db[login_data.username]["password"] == login_data.password:
+        session_token = str(uuid.uuid4())
+        expires_at = datetime.utcnow() + timedelta(minutes=2)
+
+        sessions[session_token] = {
+            "username": login_data.username,
+            "user_id": users_db[login_data.username]["user"].id,
+            "login_time": datetime.utcnow(),
+            "expires": expires_at
+        }
+
+        response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=False,
+            max_age=120
+        )
+        return {"message": "Login successful"}
+    else:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+
+@app.get("/login-form", response_class=HTMLResponse)
+async def login_form():
+    html = """
+    <html>
+    <body>
+        <h2>Cookie Login Form</h2>
+        <form action="/login-cookie" method="post">
+            <div>
+                <label>Username:</label>
+                <input type="text" name="username" value="admin" required>
+            </div>
+            <div>
+                <label>Password:</label>
+                <input type="password" name="password" value="pass" required>
+            </div>
+            <button type="submit">Login with Cookie</button>
+        </form>
+        <p><a href="/user">Check user info after login</a></p>
+        <hr>
+        <h2>JWT Login</h2>
+        <button onclick="jwtLogin()">Login with JWT</button>
+        <div id="jwt-result"></div>
+        <script>
+            async function jwtLogin() {
+                const response = await fetch('/login-jwt', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username: 'admin', password: 'pass'})
+                });
+                const data = await response.json();
+                localStorage.setItem('jwt_token', data.access_token);
+                document.getElementById('jwt-result').innerHTML = 'JWT Token saved! <button onclick="testJWT()">Test JWT Protected Route</button>';
+            }
+            async function testJWT() {
+                const token = localStorage.getItem('jwt_token');
+                window.open('/add_film?token=' + token, '_blank');
+            }
+        </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
+
+
 @app.post("/login-cookie")
 async def login_cookie(
         username: str = Form(...),
@@ -168,18 +237,17 @@ async def login_jwt(login_data: LoginRequest):
 
 
 @app.get("/add_film", response_class=HTMLResponse)
-async def add_film_form_jwt(current_user: User = Depends(get_current_user_jwt)):
-    return await add_movie_form_html(current_user)
-
-
-async def add_movie_form_html(current_user: User = None):
-    user_info = f'<div>Вы вошли как: {current_user.name if current_user else "Гость"}</div>' if current_user else ""
+async def add_film_form_jwt(
+    request: Request,
+    current_user: User = Depends(get_current_user_jwt)
+):
+    user_info = f'<div>Вы вошли как: {current_user.name}</div>'
 
     form_html = f"""
     <html>
     <body>
         {user_info}
-        <h1>Добавить новый фильм</h1>
+        <h1>Добавить новый фильм (JWT Protected)</h1>
         <form action="/add-movie" method="post" enctype="multipart/form-data">
             <div>
                 <label>Название фильма:</label>
@@ -361,7 +429,48 @@ async def view_movie_with_image(movie_id: int):
 
 @app.get("/add-movie-form", response_class=HTMLResponse)
 async def add_movie_form():
-    return await add_movie_form_html()
+    html = """
+    <html>
+    <body>
+        <h1>Добавить новый фильм (Open)</h1>
+        <form action="/add-movie" method="post" enctype="multipart/form-data">
+            <div>
+                <label>Название фильма:</label>
+                <input type="text" name="name" required>
+            </div>
+            <div>
+                <label>Режиссер:</label>
+                <input type="text" name="director" required>
+            </div>
+            <div>
+                <label>Год выпуска:</label>
+                <input type="number" name="year" required>
+            </div>
+            <div>
+                <label>Жанр:</label>
+                <input type="text" name="genre" required>
+            </div>
+            <div>
+                <label>Оскар:</label>
+                <select name="is_oscar_winner">
+                    <option value="true">Да</option>
+                    <option value="false">Нет</option>
+                </select>
+            </div>
+            <div>
+                <label>Описание:</label>
+                <textarea name="description" rows="4"></textarea>
+            </div>
+            <div>
+                <label>Обложка фильма:</label>
+                <input type="file" name="image" accept="image/*">
+            </div>
+            <button type="submit">Добавить фильм</button>
+        </form>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
 
 
 if __name__ == "__main__":
