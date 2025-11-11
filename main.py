@@ -128,24 +128,133 @@ async def login_json(login_data: LoginRequest, response: Response = None):
 async def login_form():
     html = """
     <html>
+    <head>
+        <title>Movie API - Login</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 20px;
+            }
+            .container {
+                max-width: 500px;
+                margin: 0 auto;
+                background: #1e1e1e;
+                border-radius: 10px;
+                padding: 30px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                border: 1px solid #333;
+            }
+            h2 {
+                color: #ff6b35;
+                text-align: center;
+                margin-bottom: 30px;
+                font-size: 28px;
+            }
+            .form-group {
+                margin-bottom: 20px;
+            }
+            label {
+                display: block;
+                margin-bottom: 8px;
+                color: #b0b0b0;
+                font-weight: 500;
+            }
+            input[type="text"],
+            input[type="password"] {
+                width: 100%;
+                padding: 12px;
+                background: #2d2d2d;
+                border: 1px solid #444;
+                border-radius: 6px;
+                color: #e0e0e0;
+                font-size: 16px;
+            }
+            input[type="text"]:focus,
+            input[type="password"]:focus {
+                outline: none;
+                border-color: #ff6b35;
+            }
+            button {
+                width: 100%;
+                padding: 12px;
+                background: #ff6b35;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 16px;
+                font-weight: 600;
+                cursor: pointer;
+                margin: 10px 0;
+            }
+            button:hover {
+                background: #e55a2b;
+            }
+            .divider {
+                height: 1px;
+                background: #444;
+                margin: 30px 0;
+            }
+            .jwt-section {
+                background: #252525;
+                padding: 20px;
+                border-radius: 8px;
+                margin-top: 20px;
+            }
+            .jwt-button {
+                background: #667eea;
+            }
+            .jwt-button:hover {
+                background: #5a6fd8;
+            }
+            a {
+                color: #ff6b35;
+                text-decoration: none;
+            }
+            a:hover {
+                color: #ff8e53;
+                text-decoration: underline;
+            }
+        </style>
+    </head>
     <body>
-        <h2>Cookie Login Form</h2>
-        <form action="/login-cookie" method="post">
-            <div>
-                <label>Username:</label>
-                <input type="text" name="username" value="admin" required>
+        <div class="container">
+            <h2>Movie API</h2>
+            
+            <div class="form-section">
+                <h3>Cookie Login</h3>
+                <form action="/login-cookie" method="post">
+                    <div class="form-group">
+                        <label>Username:</label>
+                        <input type="text" name="username" value="admin" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Password:</label>
+                        <input type="password" name="password" value="pass" required>
+                    </div>
+                    <button type="submit">Login with Cookie</button>
+                </form>
+                <p style="text-align: center; margin-top: 15px;">
+                    <a href="/user">Check user info after login</a>
+                </p>
             </div>
-            <div>
-                <label>Password:</label>
-                <input type="password" name="password" value="pass" required>
+
+            <div class="divider"></div>
+
+            <div class="jwt-section">
+                <h3>JWT Authentication</h3>
+                <button class="jwt-button" onclick="jwtLogin()">Login with JWT</button>
+                <div id="jwt-result" style="margin-top: 15px;"></div>
             </div>
-            <button type="submit">Login with Cookie</button>
-        </form>
-        <p><a href="/user">Check user info after login</a></p>
-        <hr>
-        <h2>JWT Login</h2>
-        <button onclick="jwtLogin()">Login with JWT</button>
-        <div id="jwt-result"></div>
+        </div>
+
         <script>
             async function jwtLogin() {
                 const response = await fetch('/login-jwt', {
@@ -153,13 +262,27 @@ async def login_form():
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({username: 'admin', password: 'pass'})
                 });
-                const data = await response.json();
-                localStorage.setItem('jwt_token', data.access_token);
-                document.getElementById('jwt-result').innerHTML = 'JWT Token saved! <button onclick="testJWT()">Test JWT Protected Route</button>';
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    localStorage.setItem('jwt_token', data.access_token);
+                    document.getElementById('jwt-result').innerHTML = 
+                        '<div style="color: #4CAF50; background: #1a1a1a; padding: 10px; border-radius: 5px;">' +
+                        'JWT Token saved! <button onclick="testJWT()" style="margin-left: 10px;">Test Protected Route</button>' +
+                        '</div>';
+                } else {
+                    document.getElementById('jwt-result').innerHTML = 
+                        '<div style="color: #f44336; background: #1a1a1a; padding: 10px; border-radius: 5px;">' +
+                        'Login failed' +
+                        '</div>';
+                }
             }
+
             async function testJWT() {
                 const token = localStorage.getItem('jwt_token');
-                window.open('/add_film?token=' + token, '_blank');
+                if (token) {
+                    window.open('/add_film?token=' + token, '_blank');
+                }
             }
         </script>
     </body>
@@ -208,13 +331,130 @@ async def get_user_info(request: Request):
 
     all_movies = [movie.dict() for movie in movietop_list] + extended_movies
 
-    return {
-        "user": user.dict(),
-        "login_time": session["login_time"].isoformat(),
-        "current_time": datetime.utcnow().isoformat(),
-        "session_expires": session["expires"].isoformat(),
-        "movies": all_movies
-    }
+    # Создаем HTML для фильмов
+    movies_html = ""
+    for movie in all_movies:
+        movie_name = movie.get("name", "Unknown")
+        movie_director = movie.get("director", "Unknown")
+        movie_cost = movie.get("cost", "N/A")
+        movie_year = movie.get("year", "N/A")
+        movie_genre = movie.get("genre", "N/A")
+        
+        movies_html += f'''
+        <div class="movie-card">
+            <div class="movie-title">{movie_name}</div>
+            <div class="movie-info"><strong>Director:</strong> {movie_director}</div>
+            <div class="movie-info"><strong>Cost:</strong> ${movie_cost:,}</div>
+            <div class="movie-info"><strong>Year:</strong> {movie_year}</div>
+            <div class="movie-info"><strong>Genre:</strong> {movie_genre}</div>
+        </div>
+        '''
+
+    html = f"""
+    <html>
+    <head>
+        <title>User Profile</title>
+        <style>
+            * {{
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }}
+            body {{
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 20px;
+            }}
+            .container {{
+                max-width: 1200px;
+                margin: 0 auto;
+            }}
+            .header {{
+                background: #1e1e1e;
+                padding: 30px;
+                border-radius: 10px;
+                margin-bottom: 30px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                border: 1px solid #333;
+            }}
+            h1 {{
+                color: #ff6b35;
+                margin-bottom: 20px;
+            }}
+            .user-card {{
+                background: #252525;
+                padding: 20px;
+                border-radius: 8px;
+                margin-bottom: 20px;
+                border-left: 4px solid #ff6b35;
+            }}
+            .movies-grid {{
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+                gap: 20px;
+                margin-top: 30px;
+            }}
+            .movie-card {{
+                background: #1e1e1e;
+                border-radius: 8px;
+                padding: 20px;
+                border: 1px solid #333;
+            }}
+            .movie-card:hover {{
+                border-color: #ff6b35;
+            }}
+            .movie-title {{
+                color: #ff6b35;
+                font-size: 18px;
+                font-weight: bold;
+                margin-bottom: 10px;
+            }}
+            .movie-info {{
+                color: #b0b0b0;
+                margin-bottom: 5px;
+            }}
+            .back-link {{
+                display: inline-block;
+                margin-top: 20px;
+                color: #ff6b35;
+                text-decoration: none;
+                padding: 10px 20px;
+                border: 1px solid #ff6b35;
+                border-radius: 5px;
+            }}
+            .back-link:hover {{
+                background: #ff6b35;
+                color: white;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>User Profile</h1>
+                <div class="user-card">
+                    <p><strong>Name:</strong> {user.name}</p>
+                    <p><strong>User ID:</strong> {user.id}</p>
+                    <p><strong>Login Time:</strong> {session["login_time"].strftime('%Y-%m-%d %H:%M:%S')}</p>
+                    <p><strong>Session Expires:</strong> {session["expires"].strftime('%Y-%m-%d %H:%M:%S')}</p>
+                    <p><strong>Current Time:</strong> {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}</p>
+                </div>
+            </div>
+
+            <h2 style="color: #ff6b35; margin-bottom: 20px;">Movies Collection</h2>
+            
+            <div class="movies-grid">
+                {movies_html}
+            </div>
+
+            <a href="/login-form" class="back-link">Back to Login</a>
+        </div>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
 
 
 @app.post("/login-jwt")
@@ -241,47 +481,139 @@ async def add_film_form_jwt(
     request: Request,
     current_user: User = Depends(get_current_user_jwt)
 ):
-    user_info = f'<div>Вы вошли как: {current_user.name}</div>'
+    user_info = f'''
+    <div class="user-info">
+        <strong>Logged in as:</strong> {current_user.name}
+    </div>
+    '''
 
     form_html = f"""
     <html>
+    <head>
+        <title>Add New Film</title>
+        <style>
+            * {{
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }}
+            body {{
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 20px;
+            }}
+            .container {{
+                max-width: 600px;
+                margin: 0 auto;
+                background: #1e1e1e;
+                border-radius: 10px;
+                padding: 30px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                border: 1px solid #333;
+            }}
+            h1 {{
+                color: #ff6b35;
+                text-align: center;
+                margin-bottom: 30px;
+                font-size: 28px;
+            }}
+            .form-group {{
+                margin-bottom: 20px;
+            }}
+            label {{
+                display: block;
+                margin-bottom: 8px;
+                color: #b0b0b0;
+                font-weight: 500;
+            }}
+            input[type="text"],
+            input[type="number"],
+            select,
+            textarea {{
+                width: 100%;
+                padding: 12px;
+                background: #2d2d2d;
+                border: 1px solid #444;
+                border-radius: 6px;
+                color: #e0e0e0;
+                font-size: 16px;
+            }}
+            input:focus,
+            select:focus,
+            textarea:focus {{
+                outline: none;
+                border-color: #ff6b35;
+            }}
+            textarea {{
+                resize: vertical;
+                min-height: 100px;
+            }}
+            button {{
+                width: 100%;
+                padding: 15px;
+                background: #ff6b35;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 18px;
+                font-weight: 600;
+                cursor: pointer;
+                margin-top: 10px;
+            }}
+            button:hover {{
+                background: #e55a2b;
+            }}
+            .user-info {{
+                background: #252525;
+                padding: 15px;
+                border-radius: 6px;
+                margin-bottom: 20px;
+                text-align: center;
+                border-left: 4px solid #ff6b35;
+            }}
+        </style>
+    </head>
     <body>
-        {user_info}
-        <h1>Добавить новый фильм (JWT Protected)</h1>
-        <form action="/add-movie" method="post" enctype="multipart/form-data">
-            <div>
-                <label>Название фильма:</label>
-                <input type="text" name="name" required>
-            </div>
-            <div>
-                <label>Режиссер:</label>
-                <input type="text" name="director" required>
-            </div>
-            <div>
-                <label>Год выпуска:</label>
-                <input type="number" name="year" required>
-            </div>
-            <div>
-                <label>Жанр:</label>
-                <input type="text" name="genre" required>
-            </div>
-            <div>
-                <label>Оскар:</label>
-                <select name="is_oscar_winner">
-                    <option value="true">Да</option>
-                    <option value="false">Нет</option>
-                </select>
-            </div>
-            <div>
-                <label>Описание:</label>
-                <textarea name="description" rows="4"></textarea>
-            </div>
-            <div>
-                <label>Обложка фильма:</label>
-                <input type="file" name="image" accept="image/*">
-            </div>
-            <button type="submit">Добавить фильм</button>
-        </form>
+        <div class="container">
+            {user_info}
+            <h1>Add New Film (JWT Protected)</h1>
+            <form action="/add-movie" method="post" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label>Film Name:</label>
+                    <input type="text" name="name" required>
+                </div>
+                <div class="form-group">
+                    <label>Director:</label>
+                    <input type="text" name="director" required>
+                </div>
+                <div class="form-group">
+                    <label>Release Year:</label>
+                    <input type="number" name="year" required>
+                </div>
+                <div class="form-group">
+                    <label>Genre:</label>
+                    <input type="text" name="genre" required>
+                </div>
+                <div class="form-group">
+                    <label>Oscar Winner:</label>
+                    <select name="is_oscar_winner">
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description:</label>
+                    <textarea name="description" rows="4"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Film Cover:</label>
+                    <input type="file" name="image" accept="image/*">
+                </div>
+                <button type="submit">Add Film</button>
+            </form>
+        </div>
     </body>
     </html>
     """
@@ -297,11 +629,96 @@ async def root():
 async def get_study_info_html():
     study_html = """
     <html>
+    <head>
+        <title>University Info</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 40px 20px;
+            }
+            .container {
+                max-width: 800px;
+                margin: 0 auto;
+                background: #1e1e1e;
+                border-radius: 15px;
+                padding: 40px;
+                box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+                border: 1px solid #333;
+                text-align: center;
+            }
+            h1 {
+                color: #ff6b35;
+                font-size: 36px;
+                margin-bottom: 30px;
+            }
+            .university-info {
+                background: #252525;
+                padding: 25px;
+                border-radius: 10px;
+                margin: 25px 0;
+                border-left: 4px solid #ff6b35;
+            }
+            .info-item {
+                margin: 15px 0;
+                font-size: 18px;
+            }
+            .info-label {
+                color: #ff6b35;
+                font-weight: bold;
+            }
+            .university-image {
+                max-width: 100%;
+                border-radius: 10px;
+                margin: 25px 0;
+                border: 2px solid #333;
+            }
+            .back-link {
+                display: inline-block;
+                margin-top: 20px;
+                color: #ff6b35;
+                text-decoration: none;
+                padding: 12px 24px;
+                border: 1px solid #ff6b35;
+                border-radius: 6px;
+            }
+            .back-link:hover {
+                background: #ff6b35;
+                color: white;
+            }
+        </style>
+    </head>
     <body>
-        <h1>Брянский Государственный Инженерно-Технологический Университет</h1>
-        <p>Местоположение: Брянск, Россия</p>
-        <p>Специализация: Программная инженерия</p>
-        <img src="https://avatars.mds.yandex.net/get-altay/226077/2a000001624c61a61a164a00d5e128a9dd2e/orig" width="300">
+        <div class="container">
+            <h1>Брянский Государственный Инженерно-Технологический Университет</h1>
+            
+            <div class="university-info">
+                <div class="info-item">
+                    <span class="info-label">Location:</span> Брянск, Россия
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Specialization:</span> Программная инженерия
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Status:</span> Государственный университет
+                </div>
+            </div>
+
+            <img src="https://avatars.mds.yandex.net/get-altay/226077/2a000001624c61a61a164a00d5e128a9dd2e/orig" 
+                 alt="Брянский ГИТУ" 
+                 class="university-image"
+                 width="400">
+            
+            <br>
+            <a href="/" class="back-link">Back to Home</a>
+        </div>
     </body>
     </html>
     """
@@ -411,16 +828,130 @@ async def view_movie_with_image(movie_id: int):
     if not movie:
         raise HTTPException(status_code=404, detail="Фильм не найден")
 
+    # Проверяем наличие описания
+    description_html = ""
+    if movie.get("description"):
+        description_html = f'<div class="detail-item"><span class="detail-label">Description:</span> {movie.get("description", "No description")}</div>'
+
     html_content = f"""
     <html>
+    <head>
+        <title>{movie['name']}</title>
+        <style>
+            * {{
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }}
+            body {{
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 40px 20px;
+            }}
+            .container {{
+                max-width: 800px;
+                margin: 0 auto;
+                background: #1e1e1e;
+                border-radius: 15px;
+                padding: 40px;
+                box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+                border: 1px solid #333;
+            }}
+            h1 {{
+                color: #ff6b35;
+                font-size: 32px;
+                margin-bottom: 30px;
+                text-align: center;
+            }}
+            .movie-content {{
+                display: flex;
+                gap: 30px;
+                align-items: flex-start;
+            }}
+            .movie-poster {{
+                flex: 0 0 300px;
+            }}
+            .movie-poster img {{
+                width: 100%;
+                border-radius: 10px;
+                border: 2px solid #333;
+            }}
+            .movie-details {{
+                flex: 1;
+            }}
+            .detail-item {{
+                margin-bottom: 15px;
+                padding: 12px;
+                background: #252525;
+                border-radius: 6px;
+                border-left: 4px solid #ff6b35;
+            }}
+            .detail-label {{
+                color: #ff6b35;
+                font-weight: bold;
+                margin-right: 10px;
+            }}
+            .action-links {{
+                margin-top: 30px;
+                text-align: center;
+            }}
+            .action-link {{
+                display: inline-block;
+                margin: 0 10px;
+                color: #ff6b35;
+                text-decoration: none;
+                padding: 12px 24px;
+                border: 1px solid #ff6b35;
+                border-radius: 6px;
+            }}
+            .action-link:hover {{
+                background: #ff6b35;
+                color: white;
+            }}
+            @media (max-width: 768px) {{
+                .movie-content {{
+                    flex-direction: column;
+                }}
+                .movie-poster {{
+                    flex: none;
+                    text-align: center;
+                }}
+            }}
+        </style>
+    </head>
     <body>
-        <h1>{movie['name']}</h1>
-        <img src="/movie/{movie_id}/image" width="300">
-        <p>Режиссер: {movie['director']}</p>
-        <p>Год: {movie.get('year', 'Не указан')}</p>
-        <p>Жанр: {movie.get('genre', 'Не указан')}</p>
-        <p>Бюджет: {movie.get('cost', 'Не указан')}</p>
-        <a href="/add-movie-form">Добавить фильм</a>
+        <div class="container">
+            <h1>{movie['name']}</h1>
+            
+            <div class="movie-content">
+                <div class="movie-poster">
+                    <img src="/movie/{movie_id}/image" alt="{movie['name']}">
+                </div>
+                
+                <div class="movie-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Director:</span> {movie['director']}
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Year:</span> {movie.get('year', 'Не указан')}
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Genre:</span> {movie.get('genre', 'Не указан')}
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Budget:</span> ${movie.get('cost', 'Не указан'):,}
+                    </div>
+                    {description_html}
+                </div>
+            </div>
+
+            <div class="action-links">
+                <a href="/add-movie-form" class="action-link">Add Film</a>
+                <a href="/" class="action-link">Home</a>
+            </div>
+        </div>
     </body>
     </html>
     """
@@ -431,42 +962,122 @@ async def view_movie_with_image(movie_id: int):
 async def add_movie_form():
     html = """
     <html>
+    <head>
+        <title>Add New Film</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+                padding: 20px;
+            }
+            .container {
+                max-width: 600px;
+                margin: 0 auto;
+                background: #1e1e1e;
+                border-radius: 10px;
+                padding: 30px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                border: 1px solid #333;
+            }
+            h1 {
+                color: #ff6b35;
+                text-align: center;
+                margin-bottom: 30px;
+                font-size: 28px;
+            }
+            .form-group {
+                margin-bottom: 20px;
+            }
+            label {
+                display: block;
+                margin-bottom: 8px;
+                color: #b0b0b0;
+                font-weight: 500;
+            }
+            input[type="text"],
+            input[type="number"],
+            select,
+            textarea {
+                width: 100%;
+                padding: 12px;
+                background: #2d2d2d;
+                border: 1px solid #444;
+                border-radius: 6px;
+                color: #e0e0e0;
+                font-size: 16px;
+            }
+            input:focus,
+            select:focus,
+            textarea:focus {
+                outline: none;
+                border-color: #ff6b35;
+            }
+            textarea {
+                resize: vertical;
+                min-height: 100px;
+            }
+            button {
+                width: 100%;
+                padding: 15px;
+                background: #ff6b35;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                font-size: 18px;
+                font-weight: 600;
+                cursor: pointer;
+                margin-top: 10px;
+            }
+            button:hover {
+                background: #e55a2b;
+            }
+        </style>
+    </head>
     <body>
-        <h1>Добавить новый фильм (Open)</h1>
-        <form action="/add-movie" method="post" enctype="multipart/form-data">
-            <div>
-                <label>Название фильма:</label>
-                <input type="text" name="name" required>
-            </div>
-            <div>
-                <label>Режиссер:</label>
-                <input type="text" name="director" required>
-            </div>
-            <div>
-                <label>Год выпуска:</label>
-                <input type="number" name="year" required>
-            </div>
-            <div>
-                <label>Жанр:</label>
-                <input type="text" name="genre" required>
-            </div>
-            <div>
-                <label>Оскар:</label>
-                <select name="is_oscar_winner">
-                    <option value="true">Да</option>
-                    <option value="false">Нет</option>
-                </select>
-            </div>
-            <div>
-                <label>Описание:</label>
-                <textarea name="description" rows="4"></textarea>
-            </div>
-            <div>
-                <label>Обложка фильма:</label>
-                <input type="file" name="image" accept="image/*">
-            </div>
-            <button type="submit">Добавить фильм</button>
-        </form>
+        <div class="container">
+            <h1>Add New Film</h1>
+            <form action="/add-movie" method="post" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label>Film Name:</label>
+                    <input type="text" name="name" required>
+                </div>
+                <div class="form-group">
+                    <label>Director:</label>
+                    <input type="text" name="director" required>
+                </div>
+                <div class="form-group">
+                    <label>Release Year:</label>
+                    <input type="number" name="year" required>
+                </div>
+                <div class="form-group">
+                    <label>Genre:</label>
+                    <input type="text" name="genre" required>
+                </div>
+                <div class="form-group">
+                    <label>Oscar Winner:</label>
+                    <select name="is_oscar_winner">
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description:</label>
+                    <textarea name="description" rows="4"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Film Cover:</label>
+                    <input type="file" name="image" accept="image/*">
+                </div>
+                <button type="submit">Add Film</button>
+            </form>
+        </div>
     </body>
     </html>
     """
