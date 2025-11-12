@@ -5,7 +5,7 @@ from models import Movietop, MovieCreate, User, LoginRequest
 import uvicorn
 import os
 import shutil
-from typing import List
+from typing import List, Dict
 from pathlib import Path
 import uuid
 from datetime import datetime, timedelta
@@ -49,9 +49,8 @@ movietop_list = [
 ]
 
 extended_movies = []
-
 sessions = {}
-
+active_sessions = []
 
 def create_access_token(data: dict, expires_delta: timedelta = None):
     to_encode = data.copy()
@@ -59,11 +58,9 @@ def create_access_token(data: dict, expires_delta: timedelta = None):
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
-
 
 def verify_token(token: str):
     try:
@@ -74,7 +71,6 @@ def verify_token(token: str):
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-
 async def get_current_user_jwt(credentials: HTTPAuthorizationCredentials = Depends(security)):
     token = credentials.credentials
     payload = verify_token(token)
@@ -83,35 +79,32 @@ async def get_current_user_jwt(credentials: HTTPAuthorizationCredentials = Depen
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
     return users_db[username]["user"]
 
-
 def get_current_user_cookie(request: Request):
     session_token = request.cookies.get("session_token")
     if not session_token or session_token not in sessions:
         return None
-
     session = sessions[session_token]
-
     if datetime.utcnow() > session["expires"]:
         del sessions[session_token]
+        active_sessions[:] = [s for s in active_sessions if s["session_token"] != session_token]
         return None
-
     session["expires"] = datetime.utcnow() + timedelta(minutes=2)
     return users_db[session["username"]]["user"]
-
 
 @app.post("/login")
 async def login_json(login_data: LoginRequest, response: Response = None):
     if login_data.username in users_db and users_db[login_data.username]["password"] == login_data.password:
         session_token = str(uuid.uuid4())
         expires_at = datetime.utcnow() + timedelta(minutes=2)
-
-        sessions[session_token] = {
+        session_data = {
+            "session_token": session_token,
             "username": login_data.username,
             "user_id": users_db[login_data.username]["user"].id,
             "login_time": datetime.utcnow(),
             "expires": expires_at
         }
-
+        sessions[session_token] = session_data
+        active_sessions.append(session_data)
         response.set_cookie(
             key="session_token",
             value=session_token,
@@ -122,7 +115,6 @@ async def login_json(login_data: LoginRequest, response: Response = None):
         return {"message": "Login successful"}
     else:
         raise HTTPException(status_code=401, detail="Invalid credentials")
-
 
 @app.get("/login-form", response_class=HTMLResponse)
 async def login_form():
@@ -227,7 +219,6 @@ async def login_form():
     <body>
         <div class="container">
             <h2>Movie API</h2>
-            
             <div class="form-section">
                 <h3>Cookie Login</h3>
                 <form action="/login-cookie" method="post">
@@ -245,16 +236,13 @@ async def login_form():
                     <a href="/user">Check user info after login</a>
                 </p>
             </div>
-
             <div class="divider"></div>
-
             <div class="jwt-section">
                 <h3>JWT Authentication</h3>
                 <button class="jwt-button" onclick="jwtLogin()">Login with JWT</button>
                 <div id="jwt-result" style="margin-top: 15px;"></div>
             </div>
         </div>
-
         <script>
             async function jwtLogin() {
                 const response = await fetch('/login-jwt', {
@@ -262,7 +250,6 @@ async def login_form():
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({username: 'admin', password: 'pass'})
                 });
-                
                 if (response.ok) {
                     const data = await response.json();
                     localStorage.setItem('jwt_token', data.access_token);
@@ -277,7 +264,6 @@ async def login_form():
                         '</div>';
                 }
             }
-
             async function testJWT() {
                 const token = localStorage.getItem('jwt_token');
                 if (token) {
@@ -290,7 +276,6 @@ async def login_form():
     """
     return HTMLResponse(content=html)
 
-
 @app.post("/login-cookie")
 async def login_cookie(
         username: str = Form(...),
@@ -300,14 +285,15 @@ async def login_cookie(
     if username in users_db and users_db[username]["password"] == password:
         session_token = str(uuid.uuid4())
         expires_at = datetime.utcnow() + timedelta(minutes=2)
-
-        sessions[session_token] = {
+        session_data = {
+            "session_token": session_token,
             "username": username,
             "user_id": users_db[username]["user"].id,
             "login_time": datetime.utcnow(),
             "expires": expires_at
         }
-
+        sessions[session_token] = session_data
+        active_sessions.append(session_data)
         response.set_cookie(
             key="session_token",
             value=session_token,
@@ -319,18 +305,37 @@ async def login_cookie(
     else:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-
 @app.get("/user")
 async def get_user_info(request: Request):
-    user = get_current_user_cookie(request)
-    if not user:
+    current_user = get_current_user_cookie(request)
+    if not current_user:
         return {"message": "Unauthorized"}
-
     session_token = request.cookies.get("session_token")
-    session = sessions[session_token]
-
+    current_session = sessions.get(session_token)
     all_movies = [movie.dict() for movie in movietop_list] + extended_movies
-
+    users_html = ""
+    for i, session in enumerate(active_sessions, 1):
+        user = users_db[session["username"]]["user"]
+        time_remaining = (session["expires"] - datetime.utcnow()).total_seconds()
+        minutes_remaining = max(0, int(time_remaining // 60))
+        seconds_remaining = max(0, int(time_remaining % 60))
+        users_html += f'''
+        <div class="user-card {'current-user' if session['session_token'] == session_token else ''}">
+            <div class="user-header">
+                <span class="user-number">#{i}</span>
+                <span class="user-name">{user.name}</span>
+                {'<span class="current-badge">(You)</span>' if session['session_token'] == session_token else ''}
+            </div>
+            <div class="user-info">
+                <p><strong>Username:</strong> {session['username']}</p>
+                <p><strong>User ID:</strong> {user.id}</p>
+                <p><strong>Login Time:</strong> {session['login_time'].strftime('%Y-%m-%d %H:%M:%S')}</p>
+                <p><strong>Session Expires:</strong> {session['expires'].strftime('%Y-%m-%d %H:%M:%S')}</p>
+                <p><strong>Time Remaining:</strong> {minutes_remaining}m {seconds_remaining}s</p>
+                <p><strong>Session Token:</strong> <code>{session['session_token'][:8]}...</code></p>
+            </div>
+        </div>
+        '''
     movies_html = ""
     for movie in all_movies:
         movie_name = movie.get("name", "Unknown")
@@ -338,7 +343,6 @@ async def get_user_info(request: Request):
         movie_cost = movie.get("cost", "N/A")
         movie_year = movie.get("year", "N/A")
         movie_genre = movie.get("genre", "N/A")
-        
         movies_html += f'''
         <div class="movie-card">
             <div class="movie-title">{movie_name}</div>
@@ -348,11 +352,10 @@ async def get_user_info(request: Request):
             <div class="movie-info"><strong>Genre:</strong> {movie_genre}</div>
         </div>
         '''
-
     html = f"""
     <html>
     <head>
-        <title>User Profile</title>
+        <title>User Sessions</title>
         <style>
             * {{
                 margin: 0;
@@ -382,12 +385,66 @@ async def get_user_info(request: Request):
                 color: #ff6b35;
                 margin-bottom: 20px;
             }}
-            .user-card {{
+            .stats {{
                 background: #252525;
                 padding: 20px;
                 border-radius: 8px;
                 margin-bottom: 20px;
                 border-left: 4px solid #ff6b35;
+            }}
+            .users-grid {{
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+                gap: 20px;
+                margin-bottom: 30px;
+            }}
+            .user-card {{
+                background: #1e1e1e;
+                border-radius: 8px;
+                padding: 20px;
+                border: 1px solid #333;
+            }}
+            .user-card.current-user {{
+                border-color: #ff6b35;
+                box-shadow: 0 0 10px rgba(255, 107, 53, 0.3);
+            }}
+            .user-header {{
+                display: flex;
+                align-items: center;
+                margin-bottom: 15px;
+                padding-bottom: 10px;
+                border-bottom: 1px solid #333;
+            }}
+            .user-number {{
+                background: #ff6b35;
+                color: white;
+                padding: 5px 10px;
+                border-radius: 20px;
+                font-weight: bold;
+                margin-right: 10px;
+            }}
+            .user-name {{
+                color: #ff6b35;
+                font-weight: bold;
+                font-size: 18px;
+            }}
+            .current-badge {{
+                background: #4CAF50;
+                color: white;
+                padding: 2px 8px;
+                border-radius: 10px;
+                font-size: 12px;
+                margin-left: 10px;
+            }}
+            .user-info p {{
+                margin-bottom: 8px;
+                color: #b0b0b0;
+            }}
+            .user-info code {{
+                background: #2d2d2d;
+                padding: 2px 6px;
+                border-radius: 4px;
+                font-family: monospace;
             }}
             .movies-grid {{
                 display: grid;
@@ -432,22 +489,21 @@ async def get_user_info(request: Request):
     <body>
         <div class="container">
             <div class="header">
-                <h1>User Profile</h1>
-                <div class="user-card">
-                    <p><strong>Name:</strong> {user.name}</p>
-                    <p><strong>User ID:</strong> {user.id}</p>
-                    <p><strong>Login Time:</strong> {session["login_time"].strftime('%Y-%m-%d %H:%M:%S')}</p>
-                    <p><strong>Session Expires:</strong> {session["expires"].strftime('%Y-%m-%d %H:%M:%S')}</p>
+                <h1>Active User Sessions</h1>
+                <div class="stats">
+                    <p><strong>Total Active Sessions:</strong> {len(active_sessions)}</p>
+                    <p><strong>Current User:</strong> {current_user.name} (ID: {current_user.id})</p>
                     <p><strong>Current Time:</strong> {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}</p>
                 </div>
             </div>
-
-            <h2 style="color: #ff6b35; margin-bottom: 20px;">Movies Collection</h2>
-            
+            <h2 style="color: #ff6b35; margin-bottom: 20px;">Active Users ({len(active_sessions)})</h2>
+            <div class="users-grid">
+                {users_html}
+            </div>
+            <h2 style="color: #ff6b35; margin-bottom: 20px;">Movies Collection ({len(all_movies)})</h2>
             <div class="movies-grid">
                 {movies_html}
             </div>
-
             <a href="/login-form" class="back-link">Back to Login</a>
         </div>
     </body>
@@ -455,12 +511,10 @@ async def get_user_info(request: Request):
     """
     return HTMLResponse(content=html)
 
-
 @app.post("/login-jwt")
 async def login_jwt(login_data: LoginRequest):
     username = login_data.username
     password = login_data.password
-
     if username in users_db and users_db[username]["password"] == password:
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(
@@ -474,7 +528,6 @@ async def login_jwt(login_data: LoginRequest):
     else:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-
 @app.get("/add_film", response_class=HTMLResponse)
 async def add_film_form_jwt(
     request: Request,
@@ -485,7 +538,6 @@ async def add_film_form_jwt(
         <strong>Logged in as:</strong> {current_user.name}
     </div>
     '''
-
     form_html = f"""
     <html>
     <head>
@@ -618,11 +670,9 @@ async def add_film_form_jwt(
     """
     return HTMLResponse(content=form_html)
 
-
 @app.get("/")
 async def root():
     return {"message": "Добро пожаловать в Movie API!"}
-
 
 @app.get("/study", response_class=HTMLResponse)
 async def get_study_info_html():
@@ -697,7 +747,6 @@ async def get_study_info_html():
     <body>
         <div class="container">
             <h1>Брянский Государственный Инженерно-Технологический Университет</h1>
-            
             <div class="university-info">
                 <div class="info-item">
                     <span class="info-label">Location:</span> Брянск, Россия
@@ -709,12 +758,10 @@ async def get_study_info_html():
                     <span class="info-label">Status:</span> Государственный университет
                 </div>
             </div>
-
             <img src="https://avatars.mds.yandex.net/get-altay/226077/2a000001624c61a61a164a00d5e128a9dd2e/orig" 
                 alt="Брянский ГИТУ" 
                 class="university-image"
                 width="400">
-            
             <br>
             <a href="/" class="back-link">Back to Home</a>
         </div>
@@ -723,14 +770,12 @@ async def get_study_info_html():
     """
     return HTMLResponse(content=study_html)
 
-
 @app.get("/movietop/{movie_id}")
 async def get_movie_by_id(movie_id: int):
     for movie in movietop_list:
         if movie.id == movie_id:
             return movie.dict()
     raise HTTPException(status_code=404, detail="Фильм не найден")
-
 
 @app.post("/add-movie")
 async def add_movie(
@@ -743,14 +788,12 @@ async def add_movie(
         image: UploadFile = File(None)
 ):
     new_id = max([movie.id for movie in movietop_list], default=0) + len(extended_movies) + 1
-
     image_path = None
     if image:
         image_extension = image.filename.split('.')[-1]
         image_path = IMAGES_DIR / f"movie_{new_id}.{image_extension}"
         with open(image_path, "wb") as buffer:
             shutil.copyfileobj(image.file, buffer)
-
     movie_data = {
         "id": new_id,
         "name": name,
@@ -761,22 +804,18 @@ async def add_movie(
         "description": description,
         "image_file": str(image_path) if image_path else None
     }
-
     extended_movies.append(movie_data)
     return {"message": "Фильм добавлен", "movie": movie_data}
-
 
 @app.get("/movies")
 async def get_all_movies():
     return extended_movies
-
 
 @app.get("/movie/{movie_id}/full")
 async def get_movie_full(movie_id: int):
     movie = next((m for m in extended_movies if m["id"] == movie_id), None)
     if movie:
         return movie
-
     movie = next((m for m in movietop_list if m.id == movie_id), None)
     if movie:
         return {
@@ -788,30 +827,24 @@ async def get_movie_full(movie_id: int):
             "genre": None,
             "image_file": None
         }
-
     return {"error": "Фильм не найден", "movie_id": movie_id}
-
 
 @app.get("/movie/{movie_id}/image")
 async def get_movie_image(movie_id: int):
     movie = next((m for m in extended_movies if m["id"] == movie_id), None)
     if movie and movie.get("image_file") and Path(movie["image_file"]).exists():
         return FileResponse(movie["image_file"])
-
     default_image = IMAGES_DIR / "default.jpg"
     if not default_image.exists():
         from PIL import Image, ImageDraw
         img = Image.new('RGB', (300, 400), color='lightgray')
         ImageDraw.Draw(img).text((50, 180), "No Image", fill='black')
         img.save(default_image)
-
     return FileResponse(default_image)
-
 
 @app.get("/movie/{movie_id}/view", response_class=HTMLResponse)
 async def view_movie_with_image(movie_id: int):
     movie = next((m for m in extended_movies if m["id"] == movie_id), None)
-
     if not movie:
         movie_obj = next((m for m in movietop_list if m.id == movie_id), None)
         if movie_obj:
@@ -823,13 +856,11 @@ async def view_movie_with_image(movie_id: int):
                 "year": "Не указан",
                 "genre": "Не указан"
             }
-
     if not movie:
         raise HTTPException(status_code=404, detail="Фильм не найден")
     description_html = ""
     if movie.get("description"):
         description_html = f'<div class="detail-item"><span class="detail-label">Description:</span> {movie.get("description", "No description")}</div>'
-
     html_content = f"""
     <html>
     <head>
@@ -921,12 +952,10 @@ async def view_movie_with_image(movie_id: int):
     <body>
         <div class="container">
             <h1>{movie['name']}</h1>
-            
             <div class="movie-content">
                 <div class="movie-poster">
                     <img src="/movie/{movie_id}/image" alt="{movie['name']}">
                 </div>
-                
                 <div class="movie-details">
                     <div class="detail-item">
                         <span class="detail-label">Director:</span> {movie['director']}
@@ -943,7 +972,6 @@ async def view_movie_with_image(movie_id: int):
                     {description_html}
                 </div>
             </div>
-
             <div class="action-links">
                 <a href="/add-movie-form" class="action-link">Add Film</a>
                 <a href="/" class="action-link">Home</a>
@@ -953,7 +981,6 @@ async def view_movie_with_image(movie_id: int):
     </html>
     """
     return HTMLResponse(content=html_content)
-
 
 @app.get("/add-movie-form", response_class=HTMLResponse)
 async def add_movie_form():
@@ -1079,7 +1106,6 @@ async def add_movie_form():
     </html>
     """
     return HTMLResponse(content=html)
-
 
 if __name__ == "__main__":
     uvicorn.run(
