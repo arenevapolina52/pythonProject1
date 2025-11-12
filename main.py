@@ -331,7 +331,6 @@ async def get_user_info(request: Request):
 
     all_movies = [movie.dict() for movie in movietop_list] + extended_movies
 
-    # Создаем HTML для фильмов
     movies_html = ""
     for movie in all_movies:
         movie_name = movie.get("name", "Unknown")
@@ -712,9 +711,9 @@ async def get_study_info_html():
             </div>
 
             <img src="https://avatars.mds.yandex.net/get-altay/226077/2a000001624c61a61a164a00d5e128a9dd2e/orig" 
-                 alt="Брянский ГИТУ" 
-                 class="university-image"
-                 width="400">
+                alt="Брянский ГИТУ" 
+                class="university-image"
+                width="400">
             
             <br>
             <a href="/" class="back-link">Back to Home</a>
@@ -827,8 +826,6 @@ async def view_movie_with_image(movie_id: int):
 
     if not movie:
         raise HTTPException(status_code=404, detail="Фильм не найден")
-
-    # Проверяем наличие описания
     description_html = ""
     if movie.get("description"):
         description_html = f'<div class="detail-item"><span class="detail-label">Description:</span> {movie.get("description", "No description")}</div>'
